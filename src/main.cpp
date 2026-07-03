@@ -1,18 +1,3 @@
-// wtgit — a tiny educational version-control tool
-//
-// This is a merge of two earlier prototypes:
-//   - a class-based version with nicer ergonomics (--help, --oneline,
-//     short-hash lookups, sorted status output)
-//   - a free-function version with stronger safeguards (a conflict lock
-//     that blocks further commands until resolved, stricter argument
-//     checking, and an explicit "resolve" command)
-//
-// The goal here is "best of both": the class keeps state and helpers
-// encapsulated and readable, while the safeguards from the second
-// version are folded in so the tool doesn't let you commit on top of
-// an unresolved merge conflict, doesn't crash on missing arguments,
-// and hashes commits from time + content rather than from the commit
-// message alone (two commits with the same message no longer collide).
 
 #include <iostream>
 #include <iomanip>
@@ -32,10 +17,7 @@
 namespace fs = std::filesystem;
 using namespace std;
 
-// Column offsets used when parsing a line of commit.log, e.g.:
-//   "commit 3f2a9c...        HEAD ..40-char-hash-padded-to-COMMIT_HASH_LEN.." -- message
-// Kept as named constants instead of magic numbers like .substr(48, 4)
-// scattered through the original code.
+
 namespace LogFormat {
     constexpr int HASH_LEN     = 40;
     constexpr int HASH_OFFSET  = 7;                       // after "commit "
@@ -60,8 +42,6 @@ public:
     void status() const;
     void resolve();
 
-    // Returns true if a previous revert left unresolved merge conflicts.
-    // Every mutating command must check this first and refuse to run.
     bool hasUnresolvedConflict() const;
 
 private:
@@ -75,7 +55,7 @@ private:
 
     // --- repo bookkeeping --------------------------------------------
     bool isInitialized() const;
-    bool requireRepo() const;     // prints an error and returns false if not init'd
+    bool requireRepo() const;     
     bool hasStagedChanges() const;
 
     void addToAddLog(const string &path);
@@ -400,10 +380,6 @@ void WtGit::clearStagingArea()
 // commit
 // =====================================================================
 
-// Hash derived from current time AND the staged content (not just the
-// message), so two commits with an identical message at different
-// times never collide. This fixes a real bug present in one of the
-// source prototypes.
 string WtGit::newCommitHash(const string &message) const
 {
     uint64_t now = static_cast<uint64_t>(time(nullptr));
@@ -458,16 +434,13 @@ void WtGit::commit(const string &message)
     string commitDir = root_ + "/.wtgit/.commit/" + hash;
     fs::create_directories(commitDir);
 
-    // carry forward anything from the previous commit that wasn't
-    // touched by this one, then overlay the freshly staged files
     if (!prevHash.empty())
         fs::copy(root_ + "/.wtgit/.commit/" + prevHash, commitDir,
                  fs::copy_options::recursive | fs::copy_options::skip_existing);
     fs::copy(root_ + "/.wtgit/.add", commitDir,
              fs::copy_options::recursive | fs::copy_options::overwrite_existing);
 
-    // prepend the new entry to commit.log, padding the HEAD marker
-    // column so older entries line up the same way they did before.
+
     ostringstream rewritten;
     rewritten << "commit " << hash << " -- " << message << " --> HEAD\n";
     {
